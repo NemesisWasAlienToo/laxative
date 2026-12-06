@@ -4,7 +4,23 @@
 # except what is explicitly copied into /out.
 set -euo pipefail
 
-cp -a /src/. /work/ 2>/dev/null || true
+# Some files may not copy (left behind by an earlier run as another user);
+# that is fine as long as the source itself came across. If it did not, say
+# why instead of failing later with a missing file.
+cp -a /src/. /work/ 2>/tmp/copy-errors || true
+if [ ! -f /work/package.json ] || [ ! -f /work/esbuild.mjs ]; then
+  echo "error: could not copy the source into the container." >&2
+  if [ ! -r /src/package.json ]; then
+    echo "The checkout is not readable from inside the container, as user $(id -u):$(id -g)." >&2
+    echo "On Fedora/RHEL (SELinux), mount it with :z, or run: chcon -Rt container_file_t <checkout>" >&2
+    echo "On Docker Desktop (macOS/Windows), the checkout must be under a shared folder." >&2
+  fi
+  echo "First copy errors:" >&2
+  head -5 /tmp/copy-errors >&2
+  echo "Contents of /src:" >&2
+  ls -la /src | head -15 >&2
+  exit 1
+fi
 rm -rf /work/node_modules
 ln -sfn /deps/node_modules /work/node_modules
 cd /work

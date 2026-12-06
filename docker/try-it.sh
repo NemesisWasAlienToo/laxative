@@ -436,8 +436,8 @@ EOF
 exec docker run --rm -it --name laxative-try \
   -p "${PORT}:8080" \
   -e "PORT=${PORT}" \
-  -v "$ROOT:/src:ro" \
-  -v "$ROOT/dist:/out:ro" \
+  -v "$ROOT:/src:ro,z" \
+  -v "$ROOT/dist:/out:ro,z" \
   -v "$SANDBOX/project:/workspace" \
   -v laxative-vscode-cache:/cache \
   laxative-test desktop

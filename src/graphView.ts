@@ -125,8 +125,11 @@ export class GraphView implements vscode.WebviewViewProvider, vscode.Disposable 
         } else if (msg.type === 'reveal' && msg.id) {
           void vscode.commands.executeCommand('laxative.revealNote', msg.id);
         } else if (msg.type === 'group' && Array.isArray((msg as { ids?: unknown }).ids)) {
+          const given = msg as unknown as { ids: unknown[]; group?: unknown };
           void vscode.commands.executeCommand('laxative.moveToGroup', {
-            ids: (msg as unknown as { ids: unknown[] }).ids.map(String)
+            ids: given.ids.map(String),
+            // '' takes the notes out of their group; absent asks which group.
+            ...(typeof given.group === 'string' ? { group: given.group } : {})
           });
         } else if (msg.type === 'note' && msg.id && msg.command && NODE_COMMANDS.has(msg.command)) {
           void vscode.commands.executeCommand(msg.command, msg.id);

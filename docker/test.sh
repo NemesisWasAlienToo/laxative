@@ -15,7 +15,7 @@ docker volume create laxative-vscode-cache >/dev/null
 mkdir -p "$ROOT/dist"
 docker run --rm \
   --user "$(id -u):$(id -g)" \
-  -v "$ROOT:/src:ro" \
-  -v "$ROOT/dist:/out" \
+  -v "$ROOT:/src:ro,z" \
+  -v "$ROOT/dist:/out:z" \
   -v laxative-vscode-cache:/cache \
   "$IMAGE" "${@:-all}"

@@ -12,7 +12,10 @@
   Which groups are open is kept for each person, never in the notes.
 - **Move to group...** on a note, or on several selected in the graph, picks a
   group or makes a new one, and writes it at the end of the first line. Typing
-  `@` there offers the groups already used.
+  `@` there offers the groups already used. **Remove from group** on a note in
+  the graph takes it out of its group.
+- Fixed: right-clicking a note in the graph no longer shows the browser's
+  Cut/Copy/Paste over the note's menu.
 - **Images in notes.** `![](assets/x.png)` is looked for in `.laxative/` first,
   then in the project (`docs/diagram.png`). Paste or drop an image into a note
   being edited, or run **Insert Image...**: it is saved in

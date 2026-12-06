@@ -161,7 +161,8 @@ Token refresh races the logout @api/auth
 ```
 
 In the graph a group can be closed into one bubble and opened again where it
-is. **Move to group...** writes the `@name` for you. Which groups are open is
+is. **Move to group...** writes the `@name` for you, and **Remove from group**
+takes it off. Which groups are open is
 kept for each person, never in the notes.
 
 ## Images

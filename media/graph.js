@@ -187,6 +187,8 @@
    *  cluster parked to one side creeps back, so hand-arranging switches it off
    *  and the arrangement is left alone. Tidy puts it back. */
   let arranged = false;
+  /** While new notes find a place: the ones already shown hold theirs. */
+  let holding = false;
   let saveTimer = null;
   /** The note being dragged in a big graph: only notes near it move, until
    *  the layout comes to rest again. Null means every note is free to move. */
@@ -303,8 +305,11 @@
         y: old ? old.y : 0,
         ox: old ? old.ox : 0,
         oy: old ? old.oy : 0,
-        hx: 0,
-        hy: 0,
+        // Its resting place is where it is. It was 0, 0: once you had arranged
+        // the graph, every bubble slid off to the corner when the notes came
+        // again (as they do after Move to group).
+        hx: old ? old.x : 0,
+        hy: old ? old.y : 0,
         vx: 0,
         vy: 0,
         reach: 0,
@@ -792,6 +797,10 @@
       // A layout with some notes already placed only needs room made for the
       // new ones, so it starts warm rather than hot and barely disturbs the
       // notes you had arranged.
+      // The notes already on the canvas keep their places while it settles,
+      // so adding one note, or moving one to another group, does not send
+      // the whole graph somewhere else.
+      holding = placed > 0;
       burnIn(placed > 0 ? 0.5 : 1, placed === 0);
     }
     saveStateSoon();
@@ -874,6 +883,7 @@
     alpha = 0;
     alphaTarget = 0;
     settled = true;
+    holding = false;
     localCentre = null;
   }
 
@@ -1078,7 +1088,7 @@
     }
 
     for (const node of moving) {
-      if (arranged) {
+      if (arranged || holding) {
         node.vx += (node.hx - node.x) * HOME_PULL * alpha;
         node.vy += (node.hy - node.y) * HOME_PULL * alpha;
       } else {
@@ -2032,7 +2042,14 @@
 
   // Right-click is the selection box, so the webview's own context menu (copy
   // and paste, with nothing to copy or paste) would only get in the way.
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // No browser menu (Cut, Copy, Paste) on top of the graph's own: the menu
+  // opens under the pointer, so the event lands on it, not on the canvas. The
+  // filter boxes keep theirs, for pasting into them.
+  window.addEventListener('contextmenu', (e) => {
+    if (!(e.target instanceof HTMLInputElement)) {
+      e.preventDefault();
+    }
+  });
 
   canvas.addEventListener('mousedown', (e) => {
     const point = toWorld(e);
@@ -2398,9 +2415,9 @@
       head.className = 'head';
       head.textContent = `@${group.path} · ${group.total} notes`;
       groupHead.append(head);
-      groupHead.append(menuButton('Collapse group', () => toggleGroup(group, false, false)));
+      groupHead.append(menuButton('Collapse group', () => toggleGroup(group, false, false), true));
       if (group.children.length > 0) {
-        groupHead.append(menuButton('Collapse everything inside', () => toggleGroup(group, false, true)));
+        groupHead.append(menuButton('Collapse everything inside', () => toggleGroup(group, false, true), true));
       }
       groupHead.append(document.createElement('hr'));
     }
@@ -2421,14 +2438,18 @@
   ];
 
   /** A menu item that runs `action` and closes the menu. */
-  function menuButton(label, action) {
+  function menuButton(label, action, ticked) {
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('role', 'menuitem');
-    // The same left column as the options' ticks, so the labels line up.
-    const mark = document.createElement('span');
-    mark.className = 'mark';
-    button.append(mark, label);
+    if (ticked) {
+      // In the options menu: the same left column as its ticks, so the
+      // labels line up. A note's menu has no ticks, so no column either.
+      const mark = document.createElement('span');
+      mark.className = 'mark';
+      button.append(mark);
+    }
+    button.append(label);
     button.addEventListener('click', () => {
       closeMenus();
       action();
@@ -2502,6 +2523,14 @@
             vscode.postMessage({ type: 'group', ids })
           )
         );
+        // Only an @group can be taken off: a folder is where the code is.
+        if (groupMode === 'mark' && ids.some((id) => noteById.get(id)?.group)) {
+          nodeMenu.append(
+            menuButton(ids.length > 1 ? `Remove ${ids.length} notes from their groups` : 'Remove from group', () =>
+              vscode.postMessage({ type: 'group', ids, group: '' })
+            )
+          );
+        }
         // The innermost group it is shown inside, which can be closed again.
         const inside = [...node.groupChain].reverse().find((g) => foldable(g) && isOpen(g));
         if (inside) {

@@ -725,6 +725,30 @@ describe('graph webview', () => {
     assert.strictEqual(menu.hidden, true, 'and Escape closes it');
   });
 
+  it('offers to take a note out of its group', async () => {
+    harness = load(
+      'graph.js',
+      HTML,
+      prepareCanvas({ width: 800, height: 600 }, { fixedLayout: true, recordArcs: true })
+    );
+    harness.send({
+      type: 'graph',
+      nodes: [{ id: 'solo', title: 'Solo', file: 'src/a.ts', line: 1, tags: [], excerpt: '', group: 'api' }],
+      edges: [],
+      broken: []
+    });
+    await delay(60);
+    const canvas = harness.window.document.getElementById('canvas');
+    const menu = harness.window.document.getElementById('nodeMenu');
+    const [x, y] = harness.window.__context.arcs.at(-1);
+    canvas.dispatchEvent(new harness.window.MouseEvent('mousedown', { button: 2, clientX: x, clientY: y, bubbles: true }));
+    harness.window.dispatchEvent(new harness.window.MouseEvent('mouseup', { button: 2, clientX: x, clientY: y }));
+    const remove = [...menu.querySelectorAll('button')].find((b: any) => b.textContent === 'Remove from group');
+    assert.ok(remove, 'a note in a group can be taken out of it');
+    remove.dispatchEvent(new harness.window.MouseEvent('click', { bubbles: true }));
+    assert.deepStrictEqual(plain(harness.posted.at(-1)), { type: 'group', ids: ['solo'], group: '' });
+  });
+
   it('gives a note its own menu on right-click, about that note', async () => {
     harness = load(
       'graph.js',
@@ -771,6 +795,11 @@ describe('graph webview', () => {
       'Move to group…',
       'Delete note'
     ]);
+    assert.strictEqual(menu.querySelector('.mark'), null, 'no tick column, so nothing is indented');
+    // The right-click that opened it lands on the menu: no Cut/Copy/Paste on top.
+    const native = new harness.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    menu.querySelector('button').dispatchEvent(native);
+    assert.strictEqual(native.defaultPrevented, true, "the browser's own menu does not open");
 
     [...menu.querySelectorAll('button')]
       .find((button: any) => button.textContent === 'Go to code')
@@ -1439,6 +1468,35 @@ describe('graph webview', () => {
       assert.ok(Math.min(...moves) > 200, `every note in the group went right (${moves.map((m) => m.toFixed(0))})`);
       assert.ok(Math.max(...moves) - Math.min(...moves) < 40, 'together, keeping its shape');
     });
+
+    for (const open of [false, true]) {
+      it(`keeps a group where it is when a note joins it (${open ? 'open' : 'closed'})`, async () => {
+        harness = load('graph.js', HTML, prepareCanvas({ width: 800, height: 600 }));
+        harness.send(four);
+        if (open) harness.send({ type: 'groups', action: 'expandAll' });
+        const { positions: before } = await settle();
+        const was = circles(before);
+        // q0 leaves g0 for g1, the way Move to group sends the notes again.
+        harness.send({
+          ...four,
+          nodes: four.nodes.map((n) => (n.id === 'q0' ? { ...n, group: 'g1' } : n))
+        });
+        const { positions: after } = await settle();
+        const g1 = four.nodes.filter((n) => n.group === 'g1').map((n) => n.id);
+        const centre = (ps: Record<string, number[]>) => [
+          g1.reduce((s, id) => s + ps[id][0], 0) / g1.length,
+          g1.reduce((s, id) => s + ps[id][1], 0) / g1.length
+        ];
+        const [bx, by] = centre(before);
+        const [ax, ay] = centre(after);
+        const moved = Math.hypot(ax - bx, ay - by);
+        const now = circles(after);
+        const others = [0, 2, 3].map((g) => Math.hypot(now[g].cx - was[g].cx, now[g].cy - was[g].cy).toFixed(0)).join(',');
+        assert.ok(moved < 80, `others moved ${others}; @g1 stays where it was (moved ${moved.toFixed(0)}, from ${bx.toFixed(0)},${by.toFixed(0)} to ${ax.toFixed(0)},${ay.toFixed(0)})`);
+        const joined = Math.hypot(after.q0[0] - ax, after.q0[1] - ay);
+        assert.ok(joined < was[1].r + 120, `q0 is with @g1 now (${joined.toFixed(0)} from its middle)`);
+      });
+    }
 
     it('keeps an open group inside the outline of the group it is in', async () => {
       harness = load('graph.js', HTML, prepareCanvas({ width: 800, height: 600 }));
