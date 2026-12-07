@@ -2042,14 +2042,20 @@
 
   // Right-click is the selection box, so the webview's own context menu (copy
   // and paste, with nothing to copy or paste) would only get in the way.
-  // No browser menu (Cut, Copy, Paste) on top of the graph's own: the menu
-  // opens under the pointer, so the event lands on it, not on the canvas. The
+  // No Cut/Copy/Paste menu on top of the graph's own. VS Code shows it from
+  // a listener of its own on the window, registered before this script runs,
+  // unless the right-click was already cancelled: so it is cancelled on the
+  // way down (capture), before that listener sees it, wherever it lands. The
   // filter boxes keep theirs, for pasting into them.
-  window.addEventListener('contextmenu', (e) => {
-    if (!(e.target instanceof HTMLInputElement)) {
-      e.preventDefault();
-    }
-  });
+  window.addEventListener(
+    'contextmenu',
+    (e) => {
+      if (!(e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+      }
+    },
+    true
+  );
 
   canvas.addEventListener('mousedown', (e) => {
     const point = toWorld(e);

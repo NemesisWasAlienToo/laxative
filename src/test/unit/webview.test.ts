@@ -750,11 +750,16 @@ describe('graph webview', () => {
   });
 
   it('gives a note its own menu on right-click, about that note', async () => {
-    harness = load(
-      'graph.js',
-      HTML,
-      prepareCanvas({ width: 800, height: 600 }, { fixedLayout: true, recordArcs: true })
-    );
+    // Stands in for VS Code's own listener, which is on the window before the
+    // page's script runs, and shows Cut/Copy/Paste unless already cancelled.
+    const nativeMenus: string[] = [];
+    const canvasReady = prepareCanvas({ width: 800, height: 600 }, { fixedLayout: true, recordArcs: true });
+    harness = load('graph.js', HTML, (window: any) => {
+      window.addEventListener('contextmenu', (e: any) => {
+        if (!e.defaultPrevented) nativeMenus.push(e.target.id || e.target.tagName);
+      });
+      canvasReady(window);
+    });
     harness.send({
       type: 'graph',
       nodes: [{ id: 'solo', title: 'Solo', file: 'src/a.ts', line: 1, tags: [], excerpt: '' }],
@@ -796,10 +801,15 @@ describe('graph webview', () => {
       'Delete note'
     ]);
     assert.strictEqual(menu.querySelector('.mark'), null, 'no tick column, so nothing is indented');
-    // The right-click that opened it lands on the menu: no Cut/Copy/Paste on top.
-    const native = new harness.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    menu.querySelector('button').dispatchEvent(native);
-    assert.strictEqual(native.defaultPrevented, true, "the browser's own menu does not open");
+    // The right-click lands on the menu, the canvas or anywhere else: VS Code's
+    // Cut/Copy/Paste never opens on top. The filter box keeps it.
+    const doc0 = harness.window.document;
+    for (const target of [menu.querySelector('button'), canvas, doc0.body, doc0.getElementById('options')]) {
+      target.dispatchEvent(new harness.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    }
+    assert.deepStrictEqual(nativeMenus, [], 'no Cut/Copy/Paste menu anywhere on the graph');
+    doc0.getElementById('filter').dispatchEvent(new harness.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    assert.deepStrictEqual(nativeMenus, ['filter'], 'but the filter box keeps it, for pasting');
 
     [...menu.querySelectorAll('button')]
       .find((button: any) => button.textContent === 'Go to code')
